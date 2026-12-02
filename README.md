@@ -145,6 +145,69 @@ These make the Echo behave like an appliance: it boots straight into the dashboa
 - **Sign in once.** VACA keeps its Home Assistant login after a reboot, so there's no auto-login to set up.
 - **Optional backup for the screen:** Settings → System → Developer options → **Stay awake** (while charging). VACA's "Screen always on" already handles this, but it does no harm.
 
+#### Doing it from a computer with adb
+
+If you'd rather set this up from a computer (or the Echo's screen is hard to reach in its enclosure), install adb. On a Mac: `brew install android-platform-tools`.
+
+Check which app is the default home app, then make VACA the default:
+
+```sh
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+adb shell cmd package set-home-activity com.msp1974.vacompanion/.MainActivity
+```
+
+Turn off the lock screen:
+
+```sh
+adb shell locksettings set-disabled true
+adb shell locksettings get-disabled   # should print: true
+```
+
+If `set-disabled` fails with `Credential can't be null or empty`, a PIN, pattern or password is still set. Clear it first, then run `set-disabled` again:
+
+```sh
+adb shell locksettings clear --old 1234   # your current PIN
+```
+
+(For a pattern, give the dots as numbers 1–9, counting from the top left.)
+
+#### Getting back to LineageOS
+
+With VACA as the home app, there's no obvious way out of the dashboard. Plan your way back **before** you need it.
+
+From adb (on LineageOS 18.1 for cronos, the stock launcher is Trebuchet):
+
+```sh
+# Go to the LineageOS home screen
+adb shell am start -n com.android.launcher3/.uioverrides.QuickstepLauncher
+# Back to the dashboard
+adb shell am start -n com.msp1974.vacompanion/.MainActivity
+# Make the LineageOS launcher the default home app again
+adb shell cmd package set-home-activity com.android.launcher3/.uioverrides.QuickstepLauncher
+```
+
+If the launcher name differs on your build, list the home apps with:
+
+```sh
+adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+```
+
+Ways to reach the Echo with adb, from easiest to most robust:
+
+1. **On the Echo itself.** Swipe down from the top edge, tap the gear, and go to Apps → Default apps → Home app. Check that the notification shade opens over VACA before you rely on this.
+2. **Wireless debugging** (Developer options), paired once with `adb pair <ip>:<pairing-port>`. After pairing, adb usually finds the Echo by itself (`adb devices`). Note that `adb connect` uses the port on the main Wireless debugging screen, not the pairing port. **It only works on Wi-Fi**, not over the Ethernet adapter.
+3. **USB.** Authorize your computer once over a micro-USB data cable while everything works ("Always allow from this computer"). If you use the Ethernet adapter, it takes the same micro-USB port, so unplug it while you're connected.
+4. **TWRP.** Hold Volume Up while plugging in power. TWRP's adb needs no authorization, so it always works over USB.
+
+#### A note on network adb
+
+You can make adb listen on every network interface, Ethernet included, with `adb tcpip 5555`, and keep it after reboots with `setprop persist.adb.tcp.port 5555` (needs root). I decided against making it permanent:
+
+- That kind of adb connection is **unencrypted**. Its only protection is the "Allow this computer?" approval, so check that your build enforces it: `adb shell getprop ro.adb.secure` should print `1`.
+- It leaves a port open on the network all the time, for something I need a few times a year.
+
+What I do instead: USB (or TWRP) as the standing way in, Wireless debugging off, and `adb tcpip 5555` only when I need network access for a while. It closes again at the next reboot.
+
 ### Tweaks
 
 - **Night mode threshold:** night mode turns on at **5 lux** or less. To change it, edit the `lux <= 5` line in the `night_vars` template at the top of the dashboard.
